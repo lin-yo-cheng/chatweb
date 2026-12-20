@@ -20,10 +20,10 @@ import {
   getMyReadStates,
   getUnreadCount,
   quoteSnippet,
-} from './chat.js';
-import { trackPresence, subscribeOnlineUsers } from './presence.js';
-import { logConn } from './connlog.js';
-import { cleanupOrphanImages } from './cleanup.js';
+} from './chat.js?v=20261220b';
+import { trackPresence, subscribeOnlineUsers } from './presence.js?v=20261220b';
+import { logConn } from './connlog.js?v=20261220b';
+import { cleanupOrphanImages } from './cleanup.js?v=20261220b';
 
 const loadingView = document.getElementById('loading-view');
 const loginView = document.getElementById('login-view');
