@@ -40,6 +40,17 @@ export async function loadLatestMessageMeta() {
   return data[0] ?? null;
 }
 
+// owner 專用：最近的訊息（新的在前），用來算每位朋友「最後一則訊息」的摘要和時間
+export async function loadRecentMessages(limit = 1000) {
+  const { data, error } = await supabase
+    .from('messages')
+    .select('friend_id, sender_id, content, image_path, created_at')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data;
+}
+
 // owner 專用：跨所有對話串，只回傳辨識用欄位（體積很小）
 export async function loadInboxSince(since) {
   let query = supabase
@@ -213,6 +224,33 @@ export async function unsubscribeFromThread(channel) {
   if (channel) await supabase.removeChannel(channel);
 }
 
+// ---------- 頭像：名字首字 + 依名字固定的顏色 ----------
+
+const AVATAR_COLORS = ['#5b5fc7', '#c239b3', '#0f6cbd', '#13a10e', '#ca5010', '#038387', '#986f0b', '#8764b8'];
+
+export function avatarColor(name) {
+  let hash = 0;
+  for (const ch of String(name ?? '')) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+}
+
+export function avatarInitial(name) {
+  const trimmed = String(name ?? '').trim();
+  return trimmed ? [...trimmed][0].toUpperCase() : '?';
+}
+
+export function setAvatar(el, name) {
+  el.textContent = avatarInitial(name);
+  el.style.background = avatarColor(name);
+}
+
+export function createAvatar(name, size = 'md') {
+  const el = document.createElement('span');
+  el.className = `avatar avatar-${size}`;
+  setAvatar(el, name);
+  return el;
+}
+
 export function quoteSnippet(row) {
   if (!row) return '';
   if (row.content) return row.content;
@@ -309,13 +347,29 @@ function startEditing(textEl, timeEl, row) {
   textarea.addEventListener('blur', () => finish(true));
 }
 
-export async function renderMessageNode(row, currentUserId, isOwner, { repliedRow, onReply } = {}) {
+export async function renderMessageNode(row, currentUserId, isOwner, { repliedRow, onReply, senderName } = {}) {
+  const isMine = row.sender_id === currentUserId;
   const rowEl = document.createElement('div');
-  rowEl.className = 'msg-row' + (row.sender_id === currentUserId ? ' mine' : '');
+  rowEl.className = 'msg-row' + (isMine ? ' mine' : '');
   rowEl.dataset.messageId = row.id;
 
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
+
+  // 泡泡最上面一行：對方的名字 + 時間（自己的訊息只有時間）
+  const time = document.createElement('time');
+  time.textContent = formatMessageTime(row);
+
+  const header = document.createElement('div');
+  header.className = 'msg-header';
+  if (!isMine && senderName) {
+    const sender = document.createElement('span');
+    sender.className = 'msg-sender';
+    sender.textContent = senderName;
+    header.appendChild(sender);
+  }
+  header.appendChild(time);
+  bubble.appendChild(header);
 
   if (row.reply_to) {
     const quote = document.createElement('div');
@@ -348,10 +402,6 @@ export async function renderMessageNode(row, currentUserId, isOwner, { repliedRo
         img.alt = '圖片載入失敗';
       });
   }
-
-  const time = document.createElement('time');
-  time.textContent = formatMessageTime(row);
-  bubble.appendChild(time);
 
   const toolbar = document.createElement('div');
   toolbar.className = 'msg-toolbar';
@@ -402,6 +452,7 @@ export async function renderMessageNode(row, currentUserId, isOwner, { repliedRo
     bubble.appendChild(receipt);
   }
 
+  if (!isMine && senderName) rowEl.appendChild(createAvatar(senderName, 'msg'));
   rowEl.appendChild(bubble);
   return rowEl;
 }

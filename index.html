@@ -7,7 +7,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="assets/icons/icon-180.png" />
   <link rel="icon" href="assets/icons/icon-192.png" />
-  <meta name="theme-color" content="#2563eb" />
+  <meta name="theme-color" content="#2b2b2b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -40,57 +40,108 @@
   </div>
 
   <div id="app-view" class="hidden">
-    <header>
-      <h1>chatweb</h1>
-      <div id="header-peer-info" class="hidden">
-        <span id="header-peer-dot" class="status-dot"></span>
-        <span id="header-peer-name"></span>
+    <header id="topbar">
+      <div class="topbar-brand">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>
+        <span>chatweb</span>
       </div>
-      <button id="logout-btn">登出</button>
+      <div id="topbar-search" class="hidden">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="search-input" type="search" placeholder="搜尋聊天" autocomplete="off" />
+      </div>
+      <div class="topbar-right">
+        <span id="me-avatar" class="avatar avatar-sm"></span>
+        <button id="logout-btn" type="button">登出</button>
+      </div>
     </header>
-    <div id="main-area">
-      <div id="friend-list" class="hidden">
-        <div id="friend-list-header">
-          <button id="filter-btn" type="button" title="篩選清單">篩選</button>
-          <button id="collapse-btn" type="button" title="收合清單">« 收合</button>
+    <div id="app-body">
+      <nav id="app-rail" aria-label="應用程式">
+        <div class="rail-item active">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>
+          <span>聊天</span>
         </div>
-        <div id="filter-panel" class="hidden"></div>
-        <div id="friend-items"></div>
-      </div>
-      <div id="owner-info-panel" class="hidden">
-        <div class="friend-item">
-          <span id="owner-info-dot" class="status-dot"></span>
-          <span class="friend-name" id="owner-info-name"></span>
+      </nav>
+      <div id="main-area">
+        <div id="friend-list" class="hidden">
+          <div id="friend-list-header">
+            <span class="panel-title">聊天</span>
+            <div class="panel-actions">
+              <button id="filter-btn" type="button" title="篩選清單">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4-2v-4L3 5z"/></svg>
+              </button>
+              <button id="collapse-btn" type="button" title="收合清單">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg>
+              </button>
+            </div>
+          </div>
+          <div id="filter-panel" class="hidden"></div>
+          <div id="friend-items"></div>
         </div>
-      </div>
-      <div id="panel-divider" class="hidden"></div>
-      <div id="chat-panel">
-        <div id="chat-panel-header" class="hidden">
-          <button id="show-list-btn" type="button">← 清單</button>
+        <div id="owner-info-panel" class="hidden">
+          <div id="owner-info-header" class="panel-title">聊天</div>
+          <div class="friend-item active">
+            <div class="avatar-wrap">
+              <span id="owner-info-avatar" class="avatar avatar-md"></span>
+              <span id="owner-info-dot" class="status-dot"></span>
+            </div>
+            <div class="friend-main">
+              <div class="friend-row"><span class="friend-name" id="owner-info-name"></span></div>
+              <div class="friend-row"><span class="friend-preview" id="owner-info-status">離線</span></div>
+            </div>
+          </div>
         </div>
-        <div id="chat-placeholder">選擇一位朋友開始對話</div>
-        <div id="chat-body" class="hidden">
-          <div id="chat-background"></div>
-          <video id="chat-background-video" class="hidden" autoplay loop muted playsinline></video>
-          <div id="chat-background-fade"></div>
-          <div id="message-list"></div>
+        <div id="panel-divider" class="hidden"></div>
+        <div id="chat-panel">
+          <div id="chat-panel-header" class="hidden">
+            <button id="show-list-btn" type="button" class="hidden" title="返回聊天清單">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <div id="header-peer-info" class="hidden">
+              <div class="avatar-wrap">
+                <span id="header-peer-avatar" class="avatar avatar-md"></span>
+                <span id="header-peer-dot" class="status-dot"></span>
+              </div>
+              <div class="header-peer-text">
+                <span id="header-peer-name"></span>
+                <span id="header-peer-status">離線</span>
+              </div>
+            </div>
+          </div>
+          <div id="chat-placeholder">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>
+            <span>選擇一位聊天對象開始對話</span>
+          </div>
+          <div id="chat-body" class="hidden">
+            <div id="chat-background"></div>
+            <video id="chat-background-video" class="hidden" autoplay loop muted playsinline></video>
+            <div id="chat-background-fade"></div>
+            <div id="message-list"></div>
+          </div>
+          <div id="image-preview" class="hidden">
+            <img id="image-preview-img" alt="預覽圖片" />
+            <span id="image-preview-name"></span>
+            <button id="image-preview-cancel" type="button">×</button>
+          </div>
+          <div id="reply-preview" class="hidden">
+            <div id="reply-preview-text"></div>
+            <button id="reply-cancel-btn" type="button">×</button>
+          </div>
+          <div id="typing-indicator" class="hidden"></div>
+          <form id="composer" class="hidden">
+            <div class="composer-box">
+              <textarea id="text-input" rows="1" placeholder="輸入訊息" autocomplete="off"></textarea>
+              <div class="composer-toolbar">
+                <label id="image-label" for="image-input" title="附加圖片">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 9"/></svg>
+                </label>
+                <input id="image-input" type="file" accept="image/*" />
+                <button id="send-btn" type="submit" title="傳送">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
-        <div id="image-preview" class="hidden">
-          <img id="image-preview-img" alt="預覽圖片" />
-          <span id="image-preview-name"></span>
-          <button id="image-preview-cancel" type="button">×</button>
-        </div>
-        <div id="reply-preview" class="hidden">
-          <div id="reply-preview-text"></div>
-          <button id="reply-cancel-btn" type="button">×</button>
-        </div>
-        <div id="typing-indicator" class="hidden"></div>
-        <form id="composer" class="hidden">
-          <textarea id="text-input" rows="1" placeholder="輸入訊息…" autocomplete="off"></textarea>
-          <label id="image-label" for="image-input">📷</label>
-          <input id="image-input" type="file" accept="image/*" />
-          <button id="send-btn" type="submit">送出</button>
-        </form>
       </div>
     </div>
   </div>

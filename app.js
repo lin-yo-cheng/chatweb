@@ -5,6 +5,9 @@ import {
   loadMessagesSince,
   loadLatestMessageMeta,
   loadInboxSince,
+  loadRecentMessages,
+  setAvatar,
+  createAvatar,
   sendTextMessage,
   sendImageMessage,
   subscribeToThread,
@@ -30,13 +33,21 @@ const loginError = document.getElementById('login-error');
 const loginBtn = document.getElementById('login-btn');
 const logoutBtn = document.getElementById('logout-btn');
 
+const meAvatar = document.getElementById('me-avatar');
+const topbarSearch = document.getElementById('topbar-search');
+const searchInput = document.getElementById('search-input');
+
 const headerPeerInfo = document.getElementById('header-peer-info');
+const headerPeerAvatar = document.getElementById('header-peer-avatar');
 const headerPeerDot = document.getElementById('header-peer-dot');
 const headerPeerName = document.getElementById('header-peer-name');
+const headerPeerStatus = document.getElementById('header-peer-status');
 
 const ownerInfoPanel = document.getElementById('owner-info-panel');
+const ownerInfoAvatar = document.getElementById('owner-info-avatar');
 const ownerInfoDot = document.getElementById('owner-info-dot');
 const ownerInfoName = document.getElementById('owner-info-name');
+const ownerInfoStatus = document.getElementById('owner-info-status');
 
 const mainAreaEl = document.getElementById('main-area');
 const friendListEl = document.getElementById('friend-list');
@@ -85,6 +96,8 @@ let friendDisplayNames = new Map();
 let onlineIds = new Set();
 let titleFlashTimer = null;
 let allFriends = [];
+let selectedFriendId = null; // 清單上被點選（高亮）的朋友，點擊當下就更新，不用等對話串載入完
+let searchTerm = '';
 
 function isMobile() {
   return window.matchMedia('(max-width: 640px)').matches;
@@ -366,25 +379,32 @@ function summaryBody(count) {
 
 // ---------- Online presence ----------
 
+function setHeaderPresence(isOnline) {
+  headerPeerDot.classList.toggle('online', isOnline);
+  headerPeerStatus.textContent = isOnline ? '上線中' : '離線';
+}
+
 function updateOnlineUI() {
   if (currentIsOwner) {
     friendItemsEl.querySelectorAll('.friend-item').forEach((item) => {
       const dot = item.querySelector('.status-dot');
       if (dot) dot.classList.toggle('online', onlineIds.has(item.dataset.friendId));
     });
-    if (currentThreadFriendId) {
-      headerPeerDot.classList.toggle('online', onlineIds.has(currentThreadFriendId));
-    }
+    if (currentThreadFriendId) setHeaderPresence(onlineIds.has(currentThreadFriendId));
   } else {
-    ownerInfoDot.classList.toggle('online', onlineIds.has(OWNER_UUID));
-    headerPeerDot.classList.toggle('online', onlineIds.has(OWNER_UUID));
+    const ownerOnline = onlineIds.has(OWNER_UUID);
+    ownerInfoDot.classList.toggle('online', ownerOnline);
+    ownerInfoStatus.textContent = ownerOnline ? '上線中' : '離線';
+    setHeaderPresence(ownerOnline);
   }
 }
 
 // ---------- Sidebar: collapse, resize divider, filter panel ----------
 
 const SIDEBAR_COLLAPSED_KEY = 'chatweb-sidebar-collapsed';
-const SIDEBAR_WIDTH_KEY = 'chatweb-sidebar-width';
+const SIDEBAR_WIDTH_KEY = 'chatweb-sidebar-width-v2'; // 版面改版後清單變寬，舊的寬度設定不再沿用
+const SIDEBAR_MIN_WIDTH = 240;
+const SIDEBAR_MAX_WIDTH = 480;
 const HIDDEN_FRIENDS_KEY = 'chatweb-hidden-friends';
 
 function loadHiddenFriendIds() {
@@ -397,11 +417,18 @@ function loadHiddenFriendIds() {
 
 let hiddenFriendIds = loadHiddenFriendIds();
 
+// 聊天室頂端列：有開啟對話時一定顯示（對方頭像、名字、上線狀態）；
+// owner 把清單收合時，即使還沒選對話也要顯示，因為「返回清單」鈕在這一列裡
+function updateChatHeader() {
+  const collapsed = mainAreaEl.classList.contains('sidebar-collapsed');
+  const showBack = currentIsOwner && collapsed;
+  showListBtn.classList.toggle('hidden', !showBack);
+  chatPanelHeader.classList.toggle('hidden', !(currentThreadFriendId || showBack));
+}
+
 function setSidebarCollapsed(collapsed, persist) {
   mainAreaEl.classList.toggle('sidebar-collapsed', collapsed);
-  if (currentIsOwner) {
-    chatPanelHeader.classList.toggle('hidden', !collapsed);
-  }
+  updateChatHeader();
   if (persist) localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(collapsed));
 }
 
@@ -448,7 +475,7 @@ panelDivider.addEventListener('mousedown', (e) => {
 document.addEventListener('mousemove', (e) => {
   if (!dividerDragging) return;
   const rect = mainAreaEl.getBoundingClientRect();
-  const width = Math.max(120, Math.min(360, e.clientX - rect.left));
+  const width = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, e.clientX - rect.left));
   friendListEl.style.width = width + 'px';
 });
 
@@ -466,6 +493,7 @@ async function initApp(user) {
   loadingView.classList.add('hidden');
   loginView.classList.add('hidden');
   appView.classList.remove('hidden');
+  document.body.classList.add('app-active'); // 進入聊天室後隱藏登入頁用的背景特效
 
   currentIsOwner = user.id === OWNER_UUID;
 
@@ -480,12 +508,16 @@ async function initApp(user) {
   });
 
   if (currentIsOwner) {
+    setAvatar(meAvatar, OWNER_DISPLAY_NAME);
+    topbarSearch.classList.remove('hidden');
     ownerInfoPanel.classList.add('hidden');
     headerPeerInfo.classList.add('hidden');
     friendListEl.classList.remove('hidden');
     panelDivider.classList.remove('hidden');
-    const savedWidth = localStorage.getItem(SIDEBAR_WIDTH_KEY);
-    if (savedWidth) friendListEl.style.width = savedWidth;
+    const savedWidth = parseInt(localStorage.getItem(SIDEBAR_WIDTH_KEY), 10);
+    if (savedWidth >= SIDEBAR_MIN_WIDTH && savedWidth <= SIDEBAR_MAX_WIDTH) {
+      friendListEl.style.width = savedWidth + 'px';
+    }
     setSidebarCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true', false);
     // 先記下目前最新一則訊息的時間點，之後的「定期檢查」只看這個時間點之後的新訊息
     const latest = await loadLatestMessageMeta().catch(() => null);
@@ -502,13 +534,16 @@ async function initApp(user) {
     setSidebarCollapsed(true, false);
     ownerInfoPanel.classList.remove('hidden');
     ownerInfoName.textContent = OWNER_DISPLAY_NAME;
+    setAvatar(ownerInfoAvatar, OWNER_DISPLAY_NAME);
     headerPeerInfo.classList.remove('hidden');
     headerPeerName.textContent = OWNER_DISPLAY_NAME;
+    setAvatar(headerPeerAvatar, OWNER_DISPLAY_NAME);
     const { data: myRow } = await supabase
       .from('friends')
       .select('*')
       .eq('id', user.id)
       .single();
+    setAvatar(meAvatar, myRow?.display_name ?? '我');
     await openThread(user.id, myRow?.background_image);
   }
 
@@ -554,20 +589,20 @@ async function handleOwnerInboxInsert(row) {
   if (seenInboxIds.has(row.id)) return;
   rememberInboxId(row.id);
 
-  if (row.sender_id === currentUser.id) return;
-  if (row.friend_id === currentThreadFriendId) return; // already handled by the open thread's own subscription
-
-  notify(friendDisplayNames.get(row.friend_id) ?? '朋友', '傳來一則新訊息');
-
+  // 不管是誰傳的、傳到哪個對話串，清單上的「最後一則訊息」都要更新
   const friend = allFriends.find((f) => f.id === row.friend_id);
-  if (friend) friend.unread = (friend.unread || 0) + 1;
+  if (friend) applyLast(friend, row);
 
-  const item = friendItemsEl.querySelector(`[data-friend-id="${row.friend_id}"]`);
-  if (item) {
-    const badge = item.querySelector('.unread-badge');
-    badge.textContent = String(friend?.unread ?? 1);
-    badge.classList.remove('hidden');
+  const incomingElsewhere =
+    row.sender_id !== currentUser.id &&
+    row.friend_id !== currentThreadFriendId; // 目前開著的對話串由它自己的訂閱處理通知
+
+  if (incomingElsewhere) {
+    notify(friendDisplayNames.get(row.friend_id) ?? '朋友', '傳來一則新訊息');
+    if (friend) friend.unread = (friend.unread || 0) + 1;
   }
+
+  renderFriendItems();
 }
 
 // 重新向資料庫計算指定朋友的未讀數並更新徽章（用資料庫的數字為準，不用累加）
@@ -578,14 +613,9 @@ async function refreshUnreadFor(friendIds) {
   for (const fid of friendIds) {
     const friend = allFriends.find((f) => f.id === fid);
     if (!friend) continue;
-
     friend.unread = await getUnreadCount(fid, lastReadByFriend.get(fid) ?? null, OWNER_UUID);
-    const badge = friendItemsEl.querySelector(`[data-friend-id="${fid}"] .unread-badge`);
-    if (badge) {
-      badge.textContent = String(friend.unread);
-      badge.classList.toggle('hidden', friend.unread <= 0);
-    }
   }
+  renderFriendItems();
 }
 
 // 定期檢查／重連／切回前景時呼叫：補抓即時推送漏掉的其他對話串訊息
@@ -597,13 +627,20 @@ async function checkInbox(reason) {
     const rows = await loadInboxSince(inboxCursor);
     if (rows.length) inboxCursor = rows[rows.length - 1].created_at;
 
+    let sawNew = false;
     const foundByFriend = new Map();
     for (const row of rows) {
       if (seenInboxIds.has(row.id)) continue;
       rememberInboxId(row.id);
+      sawNew = true;
       if (row.sender_id === currentUser.id) continue;
       if (row.friend_id === currentThreadFriendId) continue; // 目前開著的對話串由 syncThread 處理
       foundByFriend.set(row.friend_id, (foundByFriend.get(row.friend_id) ?? 0) + 1);
+    }
+
+    if (sawNew) {
+      await refreshLastMessages();
+      renderFriendItems();
     }
 
     if (foundByFriend.size) {
@@ -620,6 +657,59 @@ async function checkInbox(reason) {
   }
 }
 
+// ---------- 聊天清單：最後一則訊息、時間、排序、搜尋 ----------
+
+function lastFromRow(row) {
+  return {
+    sender_id: row.sender_id,
+    content: row.content ?? null,
+    image_path: row.image_path ?? null,
+    created_at: row.created_at,
+  };
+}
+
+// 只在這則訊息比清單上記的更新時才更新，回傳有沒有更新
+function applyLast(friend, row) {
+  if (friend.last && new Date(friend.last.created_at) >= new Date(row.created_at)) return false;
+  friend.last = lastFromRow(row);
+  return true;
+}
+
+async function refreshLastMessages() {
+  const recent = await loadRecentMessages(); // 新的在前，每位朋友只取第一筆
+  const lastByFriend = new Map();
+  for (const row of recent) {
+    if (!lastByFriend.has(row.friend_id)) lastByFriend.set(row.friend_id, lastFromRow(row));
+  }
+  for (const friend of allFriends) friend.last = lastByFriend.get(friend.id) ?? null;
+}
+
+function previewText(friend) {
+  const last = friend.last;
+  if (!last) return '尚無訊息';
+  const body = last.content ? last.content.replace(/\s+/g, ' ').trim() : '📷 圖片';
+  return (last.sender_id === currentUser.id ? '你：' : '') + body;
+}
+
+function formatListTime(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const dayDiff = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86400000);
+
+  if (dayDiff <= 0) return date.toLocaleTimeString('zh-TW', { hour: 'numeric', minute: '2-digit' });
+  if (dayDiff === 1) return '昨天';
+  if (dayDiff < 7) return date.toLocaleDateString('zh-TW', { weekday: 'short' });
+  return date.toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' });
+}
+
+searchInput.addEventListener('input', () => {
+  searchTerm = searchInput.value.trim().toLowerCase();
+  renderFriendItems();
+});
+
 async function renderFriendList() {
   const { data, error } = await supabase.from('friends').select('*').order('display_name');
 
@@ -635,8 +725,10 @@ async function renderFriendList() {
   for (const friend of data) {
     friendDisplayNames.set(friend.id, friend.display_name);
     const unread = await getUnreadCount(friend.id, lastReadByFriend.get(friend.id) ?? null, OWNER_UUID);
-    allFriends.push({ ...friend, unread });
+    allFriends.push({ ...friend, unread, last: null });
   }
+
+  await refreshLastMessages().catch((err) => logConn('last-message-error', err.message));
 
   renderFilterPanel();
   renderFriendItems();
@@ -645,30 +737,63 @@ async function renderFriendList() {
 function renderFriendItems() {
   friendItemsEl.innerHTML = '';
 
-  for (const friend of allFriends) {
+  // 跟 Teams 一樣，最近有訊息的排在最上面
+  const sorted = [...allFriends].sort((a, b) => {
+    const timeA = a.last ? new Date(a.last.created_at).getTime() : 0;
+    const timeB = b.last ? new Date(b.last.created_at).getTime() : 0;
+    return timeB - timeA || a.display_name.localeCompare(b.display_name, 'zh-TW');
+  });
+
+  for (const friend of sorted) {
     if (hiddenFriendIds.has(friend.id)) continue;
+    if (searchTerm && !friend.display_name.toLowerCase().includes(searchTerm)) continue;
 
     const item = document.createElement('div');
-    item.className = 'friend-item' + (friend.id === currentThreadFriendId ? ' active' : '');
+    item.className =
+      'friend-item' +
+      (friend.id === selectedFriendId ? ' active' : '') +
+      (friend.unread > 0 ? ' unread' : '');
     item.dataset.friendId = friend.id;
 
+    const avatarWrap = document.createElement('div');
+    avatarWrap.className = 'avatar-wrap';
+    avatarWrap.appendChild(createAvatar(friend.display_name, 'md'));
     const dot = document.createElement('span');
     dot.className = 'status-dot';
-    item.appendChild(dot);
+    avatarWrap.appendChild(dot);
+    item.appendChild(avatarWrap);
 
+    const main = document.createElement('div');
+    main.className = 'friend-main';
+
+    const topRow = document.createElement('div');
+    topRow.className = 'friend-row';
     const name = document.createElement('span');
     name.className = 'friend-name';
     name.textContent = friend.display_name;
-    item.appendChild(name);
+    const time = document.createElement('span');
+    time.className = 'friend-time';
+    time.textContent = formatListTime(friend.last?.created_at);
+    topRow.append(name, time);
 
+    const bottomRow = document.createElement('div');
+    bottomRow.className = 'friend-row';
+    const preview = document.createElement('span');
+    preview.className = 'friend-preview';
+    preview.textContent = previewText(friend);
     const badge = document.createElement('span');
     badge.className = 'unread-badge' + (friend.unread > 0 ? '' : ' hidden');
     badge.textContent = String(friend.unread);
-    item.appendChild(badge);
+    bottomRow.append(preview, badge);
+
+    main.append(topRow, bottomRow);
+    item.appendChild(main);
 
     item.addEventListener('click', () => {
-      document.querySelectorAll('.friend-item').forEach((el) => el.classList.remove('active'));
+      selectedFriendId = friend.id;
+      friendItemsEl.querySelectorAll('.friend-item').forEach((el) => el.classList.remove('active'));
       item.classList.add('active');
+      item.classList.remove('unread');
       friend.unread = 0;
       badge.textContent = '0';
       badge.classList.add('hidden');
@@ -743,10 +868,16 @@ function insertMessageNode(node, row) {
   else messageListEl.appendChild(node);
 }
 
+// 對話串裡「不是我」的那一方的名字：owner 看到的是朋友，朋友看到的是 owner
+function peerDisplayName() {
+  return currentIsOwner ? (friendDisplayNames.get(currentThreadFriendId) ?? '') : OWNER_DISPLAY_NAME;
+}
+
 function buildMessageNode(row) {
   return renderMessageNode(row, currentUser.id, currentIsOwner, {
     repliedRow: row.reply_to ? messageMap.get(row.reply_to) : null,
     onReply: setReply,
+    senderName: peerDisplayName(),
   });
 }
 
@@ -780,10 +911,13 @@ async function openThread(friendId, backgroundImage) {
 
   applyBackground(backgroundImage);
 
+  updateChatHeader();
   if (currentIsOwner) {
+    const peerName = friendDisplayNames.get(friendId) ?? '';
     headerPeerInfo.classList.remove('hidden');
-    headerPeerName.textContent = friendDisplayNames.get(friendId) ?? '';
-    headerPeerDot.classList.toggle('online', onlineIds.has(friendId));
+    headerPeerName.textContent = peerName;
+    setAvatar(headerPeerAvatar, peerName);
+    setHeaderPresence(onlineIds.has(friendId));
   }
 
   const peerId = currentIsOwner ? friendId : OWNER_UUID;
@@ -862,6 +996,10 @@ async function openThread(friendId, backgroundImage) {
       const node = messageListEl.querySelector(`[data-message-id="${row.id}"]`);
       if (node) node.remove();
       updateReadReceipt();
+      // 刪掉的可能是清單上顯示的「最後一則訊息」，重新計算
+      if (currentIsOwner) {
+        refreshLastMessages().then(renderFriendItems).catch(() => {});
+      }
     },
     onReadStateChange: (state) => {
       if (myToken !== threadToken) return;
@@ -1030,36 +1168,16 @@ function scrollToBottom() {
   messageListEl.scrollTop = messageListEl.scrollHeight;
 }
 
-// ---------- Panel size persistence ----------
-
-const SIZE_KEY = 'chatweb-panel-size';
-
-(() => {
-  // 手機版一律滿版鋪開，不套用「記住大小」這個桌面版才有意義的機制，
-  // 也順便清掉任何殘留的 inline 尺寸，避免卡在轉橫向/直向時記錄到的錯誤尺寸
-  if (isMobile()) {
-    appView.style.width = '';
-    appView.style.height = '';
-    return;
-  }
-  try {
-    const saved = JSON.parse(localStorage.getItem(SIZE_KEY));
-    if (saved?.width && saved?.height) {
-      appView.style.width = saved.width + 'px';
-      appView.style.height = saved.height + 'px';
-    }
-  } catch {
-    // ignore malformed/missing saved size
-  }
-})();
-
-new ResizeObserver(() => {
-  if (isMobile()) return;
-  localStorage.setItem(
-    SIZE_KEY,
-    JSON.stringify({ width: appView.offsetWidth, height: appView.offsetHeight })
-  );
-}).observe(appView);
+// ---------- 舊版「記住視窗大小」的殘留清理 ----------
+// 改成 Teams 風格的鋪滿視窗後，不再有可以拖曳縮放的卡片。舊版存在瀏覽器裡的尺寸設定
+// 如果還被套用成 inline 寬高，畫面會卡在舊的大小，所以一次性清掉。
+try {
+  localStorage.removeItem('chatweb-panel-size');
+} catch {
+  // localStorage 不可用就算了
+}
+appView.style.width = '';
+appView.style.height = '';
 
 // 進站時如果已經有登入 session 就直接進 app，不用重新輸入密碼；
 // 確認前先顯示 loading 畫面，避免閃過一下登入頁再跳轉
