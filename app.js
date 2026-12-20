@@ -33,6 +33,7 @@ const loginError = document.getElementById('login-error');
 const loginBtn = document.getElementById('login-btn');
 const logoutBtn = document.getElementById('logout-btn');
 const bgToggleBtn = document.getElementById('bg-toggle-btn');
+const maximizeBtn = document.getElementById('maximize-btn');
 
 const meAvatar = document.getElementById('me-avatar');
 const topbarSearch = document.getElementById('topbar-search');
@@ -1254,8 +1255,21 @@ try {
   }
 })();
 
+// 滿版：視窗鋪滿整個瀏覽器。不會動到「記住的視窗大小」，取消滿版就回到原本的大小。
+const MAXIMIZED_KEY = 'chatweb-maximized';
+
+function setMaximized(on) {
+  appView.classList.toggle('maximized', on);
+  maximizeBtn.title = on ? '還原視窗大小' : '滿版';
+  localStorage.setItem(MAXIMIZED_KEY, String(on));
+}
+
+maximizeBtn.addEventListener('click', () => setMaximized(!appView.classList.contains('maximized')));
+setMaximized(localStorage.getItem(MAXIMIZED_KEY) === 'true');
+
 new ResizeObserver(() => {
   if (isMobile()) return;
+  if (appView.classList.contains('maximized')) return; // 滿版的尺寸不要存成「視窗大小」
   localStorage.setItem(
     SIZE_KEY,
     JSON.stringify({ width: appView.offsetWidth, height: appView.offsetHeight })
