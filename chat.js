@@ -74,7 +74,9 @@ export async function sendTextMessage(friendId, senderId, text, replyTo) {
 }
 
 export async function sendImageMessage(friendId, senderId, file, replyTo) {
-  const path = `${friendId}/${Date.now()}_${file.name}`;
+  // 同時上傳多張時檔名（例如貼上的 image.png）可能重複，加上隨機碼避免撞名
+  const unique = Math.random().toString(36).slice(2, 8);
+  const path = `${friendId}/${Date.now()}_${unique}_${file.name}`;
 
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)

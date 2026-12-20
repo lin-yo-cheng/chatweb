@@ -66,9 +66,7 @@ const chatBackgroundFade = document.getElementById('chat-background-fade');
 const messageListEl = document.getElementById('message-list');
 
 const imagePreview = document.getElementById('image-preview');
-const imagePreviewImg = document.getElementById('image-preview-img');
-const imagePreviewName = document.getElementById('image-preview-name');
-const imagePreviewCancel = document.getElementById('image-preview-cancel');
+const imagePreviewList = document.getElementById('image-preview-list');
 const imageLightbox = document.getElementById('image-lightbox');
 const imageLightboxImg = document.getElementById('image-lightbox-img');
 
@@ -194,54 +192,88 @@ function clearReply() {
   replyPreview.classList.add('hidden');
 }
 
-let imagePreviewUrl = null;
+// 準備傳送的圖片（可以多張）。選檔、貼上都會累加進來，每張可以單獨移除。
+const MAX_IMAGES = 10;
+let pendingImages = []; // [{ file, url }]
 
-function setSelectedImageFile(file) {
-  const dataTransfer = new DataTransfer();
-  dataTransfer.items.add(file);
-  imageInput.files = dataTransfer.files;
-  imageInput.dispatchEvent(new Event('change'));
+function addPendingImages(files) {
+  let skipped = 0;
+  for (const file of files) {
+    if (!file.type.startsWith('image/')) continue;
+    if (pendingImages.length >= MAX_IMAGES) {
+      skipped++;
+      continue;
+    }
+    pendingImages.push({ file, url: URL.createObjectURL(file) });
+  }
+  renderImagePreview();
+  if (skipped) alert(`一次最多傳 ${MAX_IMAGES} 張圖片，多的 ${skipped} 張沒有加入。`);
+}
+
+function removePendingImage(entry) {
+  URL.revokeObjectURL(entry.url);
+  pendingImages = pendingImages.filter((e) => e !== entry);
+  renderImagePreview();
+}
+
+// 傳送時把圖片交出去（圖片網址不需要再保留）
+function takePendingImages() {
+  const files = pendingImages.map((e) => e.file);
+  clearImagePreview();
+  return files;
+}
+
+function renderImagePreview() {
+  imagePreviewList.innerHTML = '';
+  imagePreview.classList.toggle('hidden', pendingImages.length === 0);
+
+  for (const entry of pendingImages) {
+    const thumb = document.createElement('div');
+    thumb.className = 'preview-thumb';
+
+    const img = document.createElement('img');
+    img.src = entry.url;
+    img.alt = entry.file.name;
+    thumb.appendChild(img);
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'preview-remove';
+    remove.title = '移除這張';
+    remove.textContent = '×';
+    remove.addEventListener('click', () => removePendingImage(entry));
+    thumb.appendChild(remove);
+
+    imagePreviewList.appendChild(thumb);
+  }
+}
+
+function clearImagePreview() {
+  for (const entry of pendingImages) URL.revokeObjectURL(entry.url);
+  pendingImages = [];
+  imageInput.value = '';
+  renderImagePreview();
 }
 
 textInput.addEventListener('paste', (e) => {
   const items = e.clipboardData?.items;
   if (!items) return;
+  const files = [];
   for (const item of items) {
     if (item.type.startsWith('image/')) {
-      e.preventDefault();
       const file = item.getAsFile();
-      if (file) setSelectedImageFile(file);
-      break;
+      if (file) files.push(file);
     }
+  }
+  if (files.length) {
+    e.preventDefault();
+    addPendingImages(files);
   }
 });
 
 imageInput.addEventListener('change', () => {
-  const file = imageInput.files[0];
-  if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
-
-  if (!file) {
-    imagePreview.classList.add('hidden');
-    return;
-  }
-
-  imagePreviewUrl = URL.createObjectURL(file);
-  imagePreviewImg.src = imagePreviewUrl;
-  imagePreviewName.textContent = file.name;
-  imagePreview.classList.remove('hidden');
-});
-
-function clearImagePreview() {
-  imageInput.value = '';
-  if (imagePreviewUrl) {
-    URL.revokeObjectURL(imagePreviewUrl);
-    imagePreviewUrl = null;
-  }
-  imagePreview.classList.add('hidden');
-}
-
-imagePreviewCancel.addEventListener('click', () => {
-  clearImagePreview();
+  addPendingImages([...imageInput.files]);
+  imageInput.value = ''; // 清空，之後選同一張檔案也會再觸發
 });
 
 messageListEl.addEventListener('click', (e) => {
@@ -268,9 +300,8 @@ composer.addEventListener('submit', (e) => {
   if (!currentThreadFriendId) return;
 
   const text = textInput.value.trim();
-  const file = imageInput.files[0];
   const reply = replyingTo;
-  if (!text && !file) return;
+  if (!text && pendingImages.length === 0) return;
 
   // 送出當下就固定好對象，之後就算切換聊天室也不會送錯人
   const friendId = currentThreadFriendId;
@@ -278,34 +309,42 @@ composer.addEventListener('submit', (e) => {
 
   textInput.value = '';
   textInput.style.height = 'auto';
-  if (file) clearImagePreview();
+  const files = takePendingImages();
   clearReply();
 
   sendQueue = sendQueue.then(async () => {
-    let failedStep = null;
+    // 每張圖片各自是一則訊息，依序傳；失敗時只把「還沒送出去」的放回輸入框
+    let sentImages = 0;
+    let textSent = false;
     try {
-      if (file) {
-        failedStep = 'image';
-        await sendImageMessage(friendId, senderId, file, reply?.id ?? null);
+      for (const file of files) {
+        // 回覆只掛在第一則訊息上
+        const replyId = sentImages === 0 ? (reply?.id ?? null) : null;
+        await sendImageMessage(friendId, senderId, file, replyId);
+        sentImages++;
       }
       if (text) {
-        failedStep = 'text';
-        await sendTextMessage(friendId, senderId, text, reply?.id ?? null);
+        await sendTextMessage(friendId, senderId, text, sentImages === 0 ? (reply?.id ?? null) : null);
+        textSent = true;
       }
     } catch (err) {
       alert('傳送失敗：' + err.message);
-      restoreUnsent(failedStep === 'image' ? { text, file, reply } : { text, reply });
+      restoreUnsent({
+        text: textSent ? '' : text,
+        files: files.slice(sentImages),
+        reply: sentImages === 0 ? reply : null,
+      });
     }
   });
 });
 
 // 傳送失敗時把沒送出去的內容放回輸入框（輸入框已經有新內容的話，接在前面不蓋掉）
-function restoreUnsent({ text, file, reply }) {
+function restoreUnsent({ text, files = [], reply }) {
   if (text) {
     textInput.value = textInput.value ? `${text}\n${textInput.value}` : text;
     textInput.dispatchEvent(new Event('input'));
   }
-  if (file && !imageInput.files[0]) setSelectedImageFile(file);
+  if (files.length) addPendingImages(files);
   if (reply && !replyingTo) {
     replyingTo = reply;
     replyPreviewText.textContent = reply.snippet;
@@ -493,7 +532,6 @@ async function initApp(user) {
   loadingView.classList.add('hidden');
   loginView.classList.add('hidden');
   appView.classList.remove('hidden');
-  document.body.classList.add('app-active'); // 進入聊天室後隱藏登入頁用的背景特效
 
   currentIsOwner = user.id === OWNER_UUID;
 
@@ -1168,16 +1206,41 @@ function scrollToBottom() {
   messageListEl.scrollTop = messageListEl.scrollHeight;
 }
 
-// ---------- 舊版「記住視窗大小」的殘留清理 ----------
-// 改成 Teams 風格的鋪滿視窗後，不再有可以拖曳縮放的卡片。舊版存在瀏覽器裡的尺寸設定
-// 如果還被套用成 inline 寬高，畫面會卡在舊的大小，所以一次性清掉。
+// ---------- 視窗大小：桌面版可拖曳調整，並記住 ----------
+
+// 版面改成 Teams 風格後預設尺寸變大，所以換新的儲存鍵，舊版記錄的小尺寸不再沿用
+const SIZE_KEY = 'chatweb-panel-size-v2';
 try {
   localStorage.removeItem('chatweb-panel-size');
 } catch {
   // localStorage 不可用就算了
 }
-appView.style.width = '';
-appView.style.height = '';
+
+(() => {
+  // 手機版一律滿版鋪開，不套用「記住大小」，也清掉任何殘留的 inline 尺寸
+  if (isMobile()) {
+    appView.style.width = '';
+    appView.style.height = '';
+    return;
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(SIZE_KEY));
+    if (saved?.width && saved?.height) {
+      appView.style.width = saved.width + 'px';
+      appView.style.height = saved.height + 'px';
+    }
+  } catch {
+    // ignore malformed/missing saved size
+  }
+})();
+
+new ResizeObserver(() => {
+  if (isMobile()) return;
+  localStorage.setItem(
+    SIZE_KEY,
+    JSON.stringify({ width: appView.offsetWidth, height: appView.offsetHeight })
+  );
+}).observe(appView);
 
 // 進站時如果已經有登入 session 就直接進 app，不用重新輸入密碼；
 // 確認前先顯示 loading 畫面，避免閃過一下登入頁再跳轉
