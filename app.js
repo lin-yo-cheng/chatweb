@@ -32,6 +32,7 @@ const loginForm = document.getElementById('login-form');
 const loginError = document.getElementById('login-error');
 const loginBtn = document.getElementById('login-btn');
 const logoutBtn = document.getElementById('logout-btn');
+const bgToggleBtn = document.getElementById('bg-toggle-btn');
 
 const meAvatar = document.getElementById('me-avatar');
 const topbarSearch = document.getElementById('topbar-search');
@@ -847,7 +848,26 @@ function renderFriendItems() {
 
 // ---------- Background (image or looping video) ----------
 
+// 背景開關：想低調的時候可以關掉，設定會記住。關閉時連影片都不載入。
+const BG_ENABLED_KEY = 'chatweb-bg-enabled';
+let backgroundEnabled = localStorage.getItem(BG_ENABLED_KEY) !== 'false';
+let currentBackgroundPath = null;
+
+function updateBgToggleUI() {
+  bgToggleBtn.classList.toggle('off', !backgroundEnabled);
+  bgToggleBtn.title = backgroundEnabled ? '背景圖：開（點擊關閉）' : '背景圖：關（點擊開啟）';
+}
+
+bgToggleBtn.addEventListener('click', () => {
+  backgroundEnabled = !backgroundEnabled;
+  localStorage.setItem(BG_ENABLED_KEY, String(backgroundEnabled));
+  updateBgToggleUI();
+  applyBackground(currentBackgroundPath);
+});
+updateBgToggleUI();
+
 function applyBackground(path) {
+  currentBackgroundPath = path;
   chatBackgroundVideo.pause();
   chatBackgroundVideo.removeAttribute('src');
   chatBackgroundVideo.load();
@@ -856,7 +876,7 @@ function applyBackground(path) {
   chatBackground.style.backgroundImage = 'none';
   chatBackgroundFade.classList.add('hidden');
 
-  if (!path) return;
+  if (!path || !backgroundEnabled) return;
 
   chatBackgroundFade.classList.remove('hidden');
 
