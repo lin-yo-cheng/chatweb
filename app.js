@@ -20,10 +20,10 @@ import {
   getMyReadStates,
   getUnreadCount,
   quoteSnippet,
-} from './chat.js?v=20261220b';
-import { trackPresence, subscribeOnlineUsers } from './presence.js?v=20261220b';
-import { logConn } from './connlog.js?v=20261220b';
-import { cleanupOrphanImages } from './cleanup.js?v=20261220b';
+} from './chat.js?v=20261221a';
+import { trackPresence, subscribeOnlineUsers } from './presence.js?v=20261221a';
+import { logConn } from './connlog.js?v=20261221a';
+import { cleanupOrphanImages } from './cleanup.js?v=20261221a';
 
 const loadingView = document.getElementById('loading-view');
 const loginView = document.getElementById('login-view');
@@ -33,6 +33,7 @@ const loginError = document.getElementById('login-error');
 const loginBtn = document.getElementById('login-btn');
 const logoutBtn = document.getElementById('logout-btn');
 const bgToggleBtn = document.getElementById('bg-toggle-btn');
+const ownerCollapseBtn = document.getElementById('owner-collapse-btn');
 const maximizeBtn = document.getElementById('maximize-btn');
 
 const meAvatar = document.getElementById('me-avatar');
@@ -462,7 +463,8 @@ let hiddenFriendIds = loadHiddenFriendIds();
 // owner 把清單收合時，即使還沒選對話也要顯示，因為「返回清單」鈕在這一列裡
 function updateChatHeader() {
   const collapsed = mainAreaEl.classList.contains('sidebar-collapsed');
-  const showBack = currentIsOwner && collapsed;
+  // 手機上朋友端沒有清單可以返回（只有一個聊天對象），所以不顯示
+  const showBack = collapsed && (currentIsOwner || !isMobile());
   showListBtn.classList.toggle('hidden', !showBack);
   chatPanelHeader.classList.toggle('hidden', !(currentThreadFriendId || showBack));
 }
@@ -474,6 +476,7 @@ function setSidebarCollapsed(collapsed, persist) {
 }
 
 collapseBtn.addEventListener('click', () => setSidebarCollapsed(true, true));
+ownerCollapseBtn.addEventListener('click', () => setSidebarCollapsed(true, true));
 showListBtn.addEventListener('click', () => setSidebarCollapsed(false, true));
 
 filterBtn.addEventListener('click', () => {
@@ -571,7 +574,8 @@ async function initApp(user) {
     scheduleImageCleanup();
   } else {
     friendListEl.classList.add('hidden');
-    setSidebarCollapsed(true, false);
+    // 手機一次只顯示一個畫面，朋友端固定直接進聊天室；電腦版跟 owner 一樣可收合，並記住
+    setSidebarCollapsed(isMobile() || localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true', false);
     ownerInfoPanel.classList.remove('hidden');
     ownerInfoName.textContent = OWNER_DISPLAY_NAME;
     setAvatar(ownerInfoAvatar, OWNER_DISPLAY_NAME);

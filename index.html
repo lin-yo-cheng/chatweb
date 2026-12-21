@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="stylesheet" href="style.css?v=20261220b" />
+  <link rel="stylesheet" href="style.css?v=20261221a" />
 </head>
 <body>
   <div id="bg-fx" aria-hidden="true">
@@ -85,7 +85,14 @@
           <div id="friend-items"></div>
         </div>
         <div id="owner-info-panel" class="hidden">
-          <div id="owner-info-header" class="panel-title">聊天</div>
+          <div id="owner-info-header">
+            <span class="panel-title">聊天</span>
+            <div class="panel-actions">
+              <button id="owner-collapse-btn" type="button" title="收合清單">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg>
+              </button>
+            </div>
+          </div>
           <div class="friend-item active">
             <div class="avatar-wrap">
               <span id="owner-info-avatar" class="avatar avatar-md"></span>
@@ -155,6 +162,6 @@
     <img id="image-lightbox-img" alt="圖片" />
   </div>
 
-  <script type="module" src="app.js?v=20261220b"></script>
+  <script type="module" src="app.js?v=20261221a"></script>
 </body>
 </html>

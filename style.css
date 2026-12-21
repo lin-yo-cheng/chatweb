@@ -284,7 +284,7 @@ body::before {
   z-index: 1;
   width: 1000px;
   height: 680px;
-  min-width: 560px;
+  min-width: 640px;
   min-height: 420px;
   max-width: 100vw;
   max-height: 100vh;
@@ -502,6 +502,8 @@ body::before {
   max-width: 480px;
 }
 
+#owner-info-panel { width: 260px; }
+
 #friend-list-header,
 #owner-info-header {
   display: flex;
@@ -660,6 +662,7 @@ body::before {
 
 /* ---------- 清單收合 ---------- */
 #main-area.sidebar-collapsed #friend-list,
+#main-area.sidebar-collapsed #owner-info-panel,
 #main-area.sidebar-collapsed #panel-divider {
   display: none;
 }
@@ -828,13 +831,19 @@ body::before {
 }
 
 .msg-sender {
+  flex: none;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .msg-header time {
+  min-width: 0;
   font-size: 11px;
   opacity: 0.65;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bubble > .msg-text { white-space: pre-wrap; }
